@@ -7,3 +7,7 @@ crons = ["* * * * *"]
 
 [ai]
 binding = "AI"
+
+[[kv_namespaces]]
+binding = "REMINDERS"
+id = "d97bc652e6c9425da7a9228d977bfa17"

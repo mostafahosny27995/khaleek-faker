@@ -1,7 +1,7 @@
 /* الإشعارات الحقيقية: سر الجهاز + الاشتراك + المزامنة مع الـ Worker */
 (function () {
     var WORKER = 'https://khaleek-faker.masareef-hosny.workers.dev';
-    var VAPID = 'BKxP5tnosb4Dq16Jnx2R8Zo_BNFF1sXW1cYtQAbq3DVvxyMzCGMnzirU7HGaVNVzeEgBpIbjihplZIT6FMfEZqg';
+    var VAPID = 'BBVoPhra5wsXhYQHc6MXrh6EJucZA9tCwpSI3kCWjUQCHjLSSz7mHEfaBf8_9Zsxu1bHeVbWEcMtDOIshdDuPzk';
     var DEV_KEY = 'khaleek.device.v1';
     var state = { state: 'idle', detail: '' };
     var pending = null;
