@@ -189,6 +189,7 @@
         $('timeInput').value = picked.time;
         $('saveBtn').textContent = reminder ? 'احفظ التعديل' : 'احفظ التنبيه';
         $('permNote').hidden = !(window.Notification && Notification.permission === 'default' && !reminder);
+        if (window.KF_VOICE) window.KF_VOICE.reset();
         paintDays();
         $('sheetBackdrop').hidden = false;
         $('sheet').hidden = false;
@@ -267,6 +268,15 @@
         }
     }
 
+    /* اللي جاي من الصوت: بنحطه في الخانات، والمستخدم بيراجعه قبل الحفظ */
+    function applyVoice(parsed) {
+        if (!parsed) return;
+        if (parsed.label) $('labelInput').value = parsed.label.slice(0, 120);
+        if (parsed.time) { $('timeInput').value = parsed.time; picked.time = parsed.time; }
+        if (parsed.days) picked.days = parsed.days.slice();
+        paintDays();
+    }
+
     /* حالة الإشعارات بنقولها بصراحة، من غير ما ندّعي إنها شغالة */
     function bindPush() {
         var note = $('pushState');
@@ -329,5 +339,5 @@
         });
     }
 
-    window.KhaleekFaker = { store: store, render: render, sentence: sentence, timeLabel: timeLabel, sync: function () { if (window.KF_PUSH) window.KF_PUSH.sync(store.reminders); } };
+    window.KhaleekFaker = { store: store, render: render, sentence: sentence, timeLabel: timeLabel, applyVoice: applyVoice, sync: function () { if (window.KF_PUSH) window.KF_PUSH.sync(store.reminders); } };
 })();

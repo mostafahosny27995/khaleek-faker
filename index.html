@@ -63,10 +63,23 @@
     <div class="sheet-grab" aria-hidden="true"></div>
     <h2 class="sheet-title" id="sheetTitle">تنبيه جديد</h2>
 
-    <label class="field">
-        <span>فاكر إيه؟</span>
-        <input id="labelInput" type="text" placeholder="مثلاً: أشرب مية" autocomplete="off">
-    </label>
+    <div class="label-row">
+        <label class="field">
+            <span>فاكر إيه؟</span>
+            <input id="labelInput" type="text" placeholder="مثلاً: أشرب مية" autocomplete="off" maxlength="120">
+        </label>
+        <button class="mic-btn" id="micBtn" type="button" aria-label="قول التنبيه بصوتك" hidden>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Z" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M12 18v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+    </div>
+
+    <div class="heard" id="heardWrap" hidden>
+        <label class="field">
+            <span>اللي سمعته</span>
+            <input id="heardInput" type="text" autocomplete="off" maxlength="200">
+        </label>
+        <p class="heard-note" id="heardNote" hidden></p>
+    </div>
 
     <div class="field-row">
         <label class="field">
@@ -105,6 +118,8 @@
     </div>
 </section>
 
+<script src="./lib/parse.js" defer></script>
+<script src="./voice.js" defer></script>
 <script src="./push.js" defer></script>
 <script src="./app.js" defer></script>
 </body>
