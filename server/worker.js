@@ -73,6 +73,10 @@ async function encryptPayload(plaintext, p256dhB64, authB64) {
 }
 
 async function sendPush(env, subscription, payload) {
+    /* بنعيد الفحص وقت الإرسال كمان، مش بس وقت الاستلام */
+    if (!subscription || !endpointAllowed(subscription.endpoint)) {
+        return { status: 0, error: 'bad-endpoint' };
+    }
     const jwt = await vapidJwt(subscription.endpoint, env.VAPID_PRIVATE, env.VAPID_PUBLIC, 'mailto:khaleek@masareef.app');
     const body = await encryptPayload(JSON.stringify(payload), subscription.keys.p256dh, subscription.keys.auth);
     const res = await fetch(subscription.endpoint, {
@@ -84,15 +88,37 @@ async function sendPush(env, subscription, payload) {
             'TTL': '300',
             'Urgency': 'high'
         },
-        body
+        body,
+        redirect: 'manual'
     });
     return { status: res.status };
+}
+
+/* عناوين خدمات الإشعارات المعروفة بس، ومقارنة على الهوست نفسه مش على جزء من النص */
+const PUSH_HOSTS = [
+    'web.push.apple.com',
+    'fcm.googleapis.com',
+    'updates.push.services.mozilla.com'
+];
+
+function endpointAllowed(endpoint) {
+    if (typeof endpoint !== 'string' || !endpoint || endpoint.length > 500) return false;
+    let u;
+    try { u = new URL(endpoint); } catch (e) { return false; }
+    if (u.protocol !== 'https:') return false;
+    if (u.port) return false;
+    if (u.username || u.password) return false;
+    const host = u.hostname.toLowerCase();
+    if (PUSH_HOSTS.indexOf(host) !== -1) return true;
+    /* Edge / Windows Push Notification Service */
+    if (host === 'notify.windows.com' || host.endsWith('.notify.windows.com')) return true;
+    return false;
 }
 
 function validSubscription(sub) {
     if (!sub || typeof sub !== 'object') return false;
     const endpoint = sub.endpoint;
-    if (typeof endpoint !== 'string' || !/^https:\/\/[a-z0-9.-]+\//i.test(endpoint) || endpoint.length > 500) return false;
+    if (!endpointAllowed(endpoint)) return false;
     const keys = sub.keys;
     if (!keys || typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string') return false;
     if (!/^[A-Za-z0-9_-]{80,120}$/.test(keys.p256dh)) return false;
@@ -218,6 +244,11 @@ export default {
 
         if (url.pathname === '/test-push') {
             const record = await env.REMINDERS.get(key, 'json');
+            if (record && record.subscription && !validSubscription(record.subscription)) {
+                record.subscription = null;
+                record.updated = Date.now();
+                await env.REMINDERS.put(key, JSON.stringify(record));
+            }
             if (!record || !record.subscription) return json({ error: 'no-subscription' }, 404, origin);
             const result = await sendPush(env, record.subscription, {
                 title: body.title || 'خليك فاكر',
@@ -245,7 +276,14 @@ export default {
                 const page = await env.REMINDERS.list({ prefix: 'dev:', cursor });
                 for (const entry of page.keys) {
                     const record = await env.REMINDERS.get(entry.name, 'json');
-                    if (!record || !record.subscription) continue;
+                    if (!record) continue;
+                    if (record.subscription && !validSubscription(record.subscription)) {
+                        /* عنوان مش مسموح اتخزن قبل كده: بنشيله بدل ما نبعت عليه */
+                        record.subscription = null;
+                        await env.REMINDERS.put(entry.name, JSON.stringify(record));
+                        continue;
+                    }
+                    if (!record.subscription) continue;
                     const tz = nowInTz(record.tzOffset);
                     let changed = false;
                     for (const reminder of record.reminders || []) {
