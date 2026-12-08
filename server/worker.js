@@ -128,6 +128,29 @@ export default {
 
         if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
 
+        if (url.pathname === '/transcribe') {
+            if (request.method !== 'POST') return json({ error: 'method' }, 405, origin);
+            const type = request.headers.get('content-type') || '';
+            if (!/audio\//.test(type) && !/octet-stream/.test(type)) return json({ error: 'bad-audio-type' }, 415, origin);
+            const buf = await request.arrayBuffer();
+            if (buf.byteLength < 1200) return json({ error: 'too-short' }, 400, origin);
+            if (buf.byteLength > 6 * 1024 * 1024) return json({ error: 'too-large' }, 413, origin);
+            const bytes = new Uint8Array(buf);
+            let binary = '';
+            for (let i = 0; i < bytes.length; i += 0x8000) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            }
+            let text = '';
+            try {
+                const out = await env.AI.run('@cf/openai/whisper', { audio: btoa(binary) });
+                text = String((out && out.text) || '').trim();
+            } catch (err) {
+                return json({ error: 'stt-failed', detail: String(err && err.message || err).slice(0, 160) }, 502, origin);
+            }
+            if (!text) return json({ error: 'empty', text: '' }, 200, origin);
+            return json({ text: text.slice(0, 400) }, 200, origin);
+        }
+
         if (url.pathname === '/health') {
             return json({ ok: true, hasVapid: !!env.VAPID_PUBLIC, time: new Date().toISOString() }, 200, origin);
         }
