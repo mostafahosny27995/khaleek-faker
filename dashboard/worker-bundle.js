@@ -1,0 +1,282 @@
+/* ==========================================================================
+   خليك فاكر — الـ Worker كامل، نسخة واحدة تلزق في لوحة Cloudflare.
+   الخطوات في SETUP.md جنبه.
+   ========================================================================== */
+const FALLBACK = {
+    VAPID_PUBLIC: 'BKxP5tnosb4Dq16Jnx2R8Zo_BNFF1sXW1cYtQAbq3DVvxyMzCGMnzirU7HGaVNVzeEgBpIbjihplZIT6FMfEZqg',
+    VAPID_PRIVATE: '4OKuv_EhLUYF3l8QmIooC-AkRYmbmrV7KW0J-wxdvzc'
+};
+function cfg(env, key) {
+    return (env && env[key]) || FALLBACK[key] || '';
+}
+
+/* خليك فاكر — Worker: بيحفظ اشتراك كل جهاز وتنبيهاته، وبيرسل الإشعارات في معادها.
+   لا حسابات ولا قوائم: كل جهاز عنده سر عشوائي، والتخزين بمفتاح مشتق منه. */
+
+const ALLOWED = [
+    'https://mostafahosny27995.github.io',
+    'http://localhost:8126',
+    'http://localhost:8125'
+];
+
+function cors(origin) {
+    const allow = ALLOWED.indexOf(origin) !== -1 ? origin : ALLOWED[0];
+    return {
+        'Access-Control-Allow-Origin': allow,
+        'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Max-Age': '86400',
+        'Vary': 'Origin'
+    };
+}
+
+function json(data, status, origin) {
+    return new Response(JSON.stringify(data), {
+        status: status || 200,
+        headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, cors(origin))
+    });
+}
+
+async function keyFor(device) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(device)));
+    return 'dev:' + [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/* ---------- VAPID ---------- */
+function b64u(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function b64uDec(s) { const t = atob(String(s).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(t, c => c.charCodeAt(0)); }
+
+async function vapidJwt(endpoint, privateD, publicRaw, subject) {
+    const aud = new URL(endpoint).origin;
+    const enc = o => b64u(new TextEncoder().encode(JSON.stringify(o)));
+    const signingInput = enc({ typ: 'JWT', alg: 'ES256' }) + '.' + enc({
+        aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: subject
+    });
+    const pub = b64uDec(publicRaw);
+    const jwk = { kty: 'EC', crv: 'P-256', d: privateD, x: b64u(pub.slice(1, 33)), y: b64u(pub.slice(33, 65)) };
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(signingInput));
+    return signingInput + '.' + b64u(sig);
+}
+
+async function hkdf(ikm, salt, info, bits) {
+    const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, k, bits));
+}
+
+async function encryptPayload(plaintext, p256dhB64, authB64) {
+    const te = new TextEncoder();
+    const uaPublic = b64uDec(p256dhB64);
+    const authSecret = b64uDec(authB64);
+    const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const asPublic = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+    const uaKey = await crypto.subtle.importKey('raw', uaPublic, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, eph.privateKey, 256));
+    const info = new Uint8Array([...te.encode('WebPush: info\u0000'), ...uaPublic, ...asPublic]);
+    const ikm = await hkdf(shared, authSecret, info, 256);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const cekNonce = await hkdf(ikm, salt, te.encode('Content-Encoding: aes128gcm\u0000'), 256);
+    const cek = cekNonce.slice(0, 16), nonce = cekNonce.slice(16, 32);
+    const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+    const pt = new Uint8Array([...te.encode(plaintext), 2]);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, tagLength: 128 }, key, pt));
+    const rs = new Uint8Array([0, 0, 16, 0]);
+    return new Uint8Array([...salt, ...rs, asPublic.length, ...asPublic, ...ct]);
+}
+
+async function sendPush(env, subscription, payload) {
+    const jwt = await vapidJwt(subscription.endpoint, cfg(env,'VAPID_PRIVATE'), cfg(env,'VAPID_PUBLIC'), 'mailto:khaleek@masareef.app');
+    const body = await encryptPayload(JSON.stringify(payload), subscription.keys.p256dh, subscription.keys.auth);
+    const res = await fetch(subscription.endpoint, {
+        method: 'POST',
+        headers: {
+            'Authorization': 'vapid t=' + jwt + ', k=' + cfg(env,'VAPID_PUBLIC'),
+            'Content-Encoding': 'aes128gcm',
+            'Content-Type': 'application/octet-stream',
+            'TTL': '300',
+            'Urgency': 'high'
+        },
+        body
+    });
+    return { status: res.status };
+}
+
+function validSubscription(sub) {
+    if (!sub || typeof sub !== 'object') return false;
+    const endpoint = sub.endpoint;
+    if (typeof endpoint !== 'string' || !/^https:\/\/[a-z0-9.-]+\//i.test(endpoint) || endpoint.length > 500) return false;
+    const keys = sub.keys;
+    if (!keys || typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string') return false;
+    if (!/^[A-Za-z0-9_-]{80,120}$/.test(keys.p256dh)) return false;
+    if (!/^[A-Za-z0-9_-]{16,40}$/.test(keys.auth)) return false;
+    return true;
+}
+
+/* ---------- الوقت ---------- */
+function nowInTz(offsetMinutes) {
+    const now = new Date(Date.now() + (Number(offsetMinutes) || 0) * 60000);
+    return {
+        day: now.getUTCDay(),
+        hh: String(now.getUTCHours()).padStart(2, '0'),
+        mm: String(now.getUTCMinutes()).padStart(2, '0'),
+        stamp: now.toISOString().slice(0, 16)
+    };
+}
+
+function dueNow(reminder, tz) {
+    if (reminder.on === false) return false;
+    if (reminder.time !== tz.hh + ':' + tz.mm) return false;
+    const days = Array.isArray(reminder.days) ? reminder.days : [];
+    if (days.length && days.indexOf(tz.day) === -1) return false;
+    if (reminder.lastSent === tz.stamp) return false;
+    return true;
+}
+
+/* ---------- routes ---------- */
+export default {
+    async fetch(request, env) {
+        const origin = request.headers.get('Origin') || '';
+        const url = new URL(request.url);
+
+        if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
+
+        if (url.pathname === '/transcribe') {
+            if (request.method !== 'POST') return json({ error: 'method' }, 405, origin);
+            const type = request.headers.get('content-type') || '';
+            if (!/audio\//.test(type) && !/octet-stream/.test(type)) return json({ error: 'bad-audio-type' }, 415, origin);
+            const buf = await request.arrayBuffer();
+            if (buf.byteLength < 1200) return json({ error: 'too-short' }, 400, origin);
+            if (buf.byteLength > 6 * 1024 * 1024) return json({ error: 'too-large' }, 413, origin);
+            const bytes = new Uint8Array(buf);
+            let binary = '';
+            for (let i = 0; i < bytes.length; i += 0x8000) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            }
+            if (!env.AI) return json({ error: 'no-ai' }, 503, origin);
+            let text = '';
+            try {
+                const out = await env.AI.run('@cf/openai/whisper', { audio: btoa(binary) });
+                text = String((out && out.text) || '').trim();
+            } catch (err) {
+                return json({ error: 'stt-failed', detail: String(err && err.message || err).slice(0, 160) }, 502, origin);
+            }
+            if (!text) return json({ error: 'empty', text: '' }, 200, origin);
+            return json({ text: text.slice(0, 400) }, 200, origin);
+        }
+
+        if (url.pathname === '/health') {
+            return json({ ok: true, hasVapid: !!cfg(env,'VAPID_PUBLIC'), time: new Date().toISOString() }, 200, origin);
+        }
+
+        if (request.method !== 'POST') return json({ error: 'method' }, 405, origin);
+
+        const raw = await request.text();
+        if (raw.length > 8192) return json({ error: 'too-large' }, 413, origin);
+        let body = {};
+        try { body = JSON.parse(raw); } catch (e) { return json({ error: 'bad-json' }, 400, origin); }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'bad-body' }, 400, origin);
+
+        /* السر بيتعمل على الجهاز، وبنرفض أي حاجة مش بالشكل ده */
+        const device = body.device;
+        if (typeof device !== 'string' || !/^[A-Za-z0-9_-]{43,64}$/.test(device)) {
+            return json({ error: 'bad-device' }, 400, origin);
+        }
+        const key = await keyFor(device);
+
+        if (url.pathname === '/sync') {
+            const prev = await env.REMINDERS.get(key, 'json');
+            /* حد بسيط للتحديث: مش أكتر من مرة كل 15 ثانية للجهاز الواحد */
+            if (prev && Date.now() - (prev.updated || 0) < 15000) {
+                return json({ error: 'slow-down', retryAfter: 15 }, 429, origin);
+            }
+            if (body.subscription != null && !validSubscription(body.subscription)) {
+                return json({ error: 'bad-subscription' }, 400, origin);
+            }
+            if (!Array.isArray(body.reminders) || body.reminders.length > 60) {
+                return json({ error: 'bad-reminders' }, 400, origin);
+            }
+            for (const r of body.reminders) {
+                if (!r || typeof r.label !== 'string' || !r.label.trim() || r.label.length > 120) {
+                    return json({ error: 'bad-reminder-label' }, 400, origin);
+                }
+                if (typeof r.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)) {
+                    return json({ error: 'bad-reminder-time' }, 400, origin);
+                }
+                if (r.days != null && (!Array.isArray(r.days) || r.days.some(d => !Number.isInteger(d) || d < 0 || d > 6))) {
+                    return json({ error: 'bad-reminder-days' }, 400, origin);
+                }
+            }
+            const reminders = body.reminders.map(r => ({
+                id: String(r.id || ''),
+                label: String(r.label || '').slice(0, 120),
+                time: String(r.time || ''),
+                days: Array.isArray(r.days) ? r.days.filter(d => d >= 0 && d <= 6) : [],
+                on: r.on !== false,
+                lastSent: String(r.lastSent || '')
+            }));
+            const record = {
+                subscription: body.subscription || (prev && prev.subscription) || null,
+                reminders,
+                tzOffset: Number(body.tzOffset) || 0,
+                updated: Date.now()
+            };
+            await env.REMINDERS.put(key, JSON.stringify(record));
+            return json({ ok: true, saved: reminders.length, hasSubscription: !!record.subscription }, 200, origin);
+        }
+
+        if (url.pathname === '/unsubscribe') {
+            await env.REMINDERS.delete(key);
+            return json({ ok: true }, 200, origin);
+        }
+
+        if (url.pathname === '/test-push') {
+            const record = await env.REMINDERS.get(key, 'json');
+            if (!record || !record.subscription) return json({ error: 'no-subscription' }, 404, origin);
+            const result = await sendPush(env, record.subscription, {
+                title: body.title || 'خليك فاكر',
+                body: body.body || 'دي تجربة — لو وصلت، الإشعارات شغالة.',
+                tag: 'test'
+            });
+            return json({ ok: result.status >= 200 && result.status < 300, status: result.status }, 200, origin);
+        }
+
+        return json({ error: 'not-found' }, 404, origin);
+    },
+
+    async scheduled(controller, env, ctx) {
+        ctx.waitUntil((async () => {
+            let cursor;
+            let sent = 0, checked = 0;
+            do {
+                const page = await env.REMINDERS.list({ prefix: 'dev:', cursor });
+                for (const entry of page.keys) {
+                    const record = await env.REMINDERS.get(entry.name, 'json');
+                    if (!record || !record.subscription) continue;
+                    const tz = nowInTz(record.tzOffset);
+                    let changed = false;
+                    for (const reminder of record.reminders || []) {
+                        if (!dueNow(reminder, tz)) continue;
+                        checked++;
+                        const result = await sendPush(env, record.subscription, {
+                            title: reminder.label,
+                            body: 'معاد التنبيه دلوقتي.',
+                            tag: reminder.id
+                        });
+                        if (result.status >= 200 && result.status < 300) {
+                            reminder.lastSent = tz.stamp;
+                            changed = true;
+                            sent++;
+                        } else if (result.status === 404 || result.status === 410) {
+                            record.subscription = null;
+                            changed = true;
+                            break;
+                        }
+                    }
+                    if (changed) await env.REMINDERS.put(entry.name, JSON.stringify(record));
+                }
+                cursor = page.list_complete ? null : page.cursor;
+            } while (cursor);
+            console.log('cron done', JSON.stringify({ sent, checked }));
+        })());
+    }
+};
