@@ -309,6 +309,7 @@ html[dir="ltr"] .switch[aria-checked="true"]::after { transform: translateX(18px
 .day.is-on { background: var(--violet); border-color: var(--violet); color: #FFFFFF; box-shadow: 0 6px 14px rgba(124,107,196,.28); }
 
 .readback {
+    text-wrap: balance;
     margin: 0 0 14px;
     padding: 12px 14px;
     border-radius: 16px;

@@ -51,15 +51,21 @@
         return h12 + ':' + (m < 10 ? '0' + m : m) + ' ' + (h < 12 ? 'ص' : 'م');
     }
 
-    function daysLabel(days) {
+    /* ترتيب الأسبوع في مصر: السبت الأول */
+    var WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5];
+
+    function daysLabel(days, bare) {
         if (!days || !days.length || days.length === 7) return 'كل يوم';
-        if (days.length === 1) return 'يوم ' + DAY_NAMES[days[0]];
-        var names = days.slice().sort().map(function (d) { return DAY_NAMES[d]; });
-        return 'يوم ' + names.slice(0, -1).join(' و') + ' و' + names[names.length - 1];
+        var names = WEEK_ORDER.filter(function (d) { return days.indexOf(d) !== -1; })
+            .map(function (d) { return DAY_NAMES[d]; });
+        var joined = names.length === 1
+            ? names[0]
+            : names.slice(0, -1).join(' و') + ' و' + names[names.length - 1];
+        return bare ? joined : 'يوم ' + joined;
     }
 
     function sentence(days, time) {
-        return 'هفكّرك ' + daysLabel(days) + ' الساعة ' + timeLabel(time);
+        return 'هفكّرك ' + daysLabel(days, true) + ' الساعة ' + timeLabel(time);
     }
 
     function nextOccurrence(reminder, from) {
