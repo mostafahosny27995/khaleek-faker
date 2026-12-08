@@ -127,22 +127,44 @@ function validSubscription(sub) {
 }
 
 /* ---------- الوقت ---------- */
-function nowInTz(offsetMinutes) {
+function localNow(tzName, offsetMinutes) {
+    /* المنطقة الزمنية الحقيقية الأول (بتحل التوقيت الصيفي لوحدها)، والفرق بالدقايق كخطة بديلة */
+    if (tzName && typeof tzName === 'string' && /^[A-Za-z_]+\/[A-Za-z0-9_+\-\/]+$/.test(tzName)) {
+        try {
+            const parts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: tzName, weekday: 'short', hour: '2-digit', minute: '2-digit',
+                year: 'numeric', month: '2-digit', day: '2-digit', hour12: false
+            }).formatToParts(new Date());
+            const get = (t) => (parts.find(p => p.type === t) || {}).value;
+            const map = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+            const day = map[get('weekday')];
+            const hh = String(Number(get('hour')) % 24).padStart(2, '0');
+            const mm = get('minute');
+            return { day, hh, mm, date: get('year') + '-' + get('month') + '-' + get('day'), minutes: (Number(hh) % 24) * 60 + Number(mm) };
+        } catch (e) { }
+    }
     const now = new Date(Date.now() + (Number(offsetMinutes) || 0) * 60000);
-    return {
-        day: now.getUTCDay(),
-        hh: String(now.getUTCHours()).padStart(2, '0'),
-        mm: String(now.getUTCMinutes()).padStart(2, '0'),
-        stamp: now.toISOString().slice(0, 16)
-    };
+    const hh = String(now.getUTCHours()).padStart(2, '0');
+    const mm = String(now.getUTCMinutes()).padStart(2, '0');
+    return { day: now.getUTCDay(), hh, mm, date: now.toISOString().slice(0, 10), minutes: Number(hh) * 60 + Number(mm) };
 }
+
+/* بنعتبره مستحق من معاده لحد 5 دقايق بعده، عشان لو الكرون اتأخر لحظة ميفوتش */
+const DUE_WINDOW_MINUTES = 5;
 
 function dueNow(reminder, tz) {
     if (reminder.on === false) return false;
-    if (reminder.time !== tz.hh + ':' + tz.mm) return false;
     const days = Array.isArray(reminder.days) ? reminder.days : [];
     if (days.length && days.indexOf(tz.day) === -1) return false;
-    if (reminder.lastSent === tz.stamp) return false;
+    const parts = String(reminder.time || '').split(':');
+    const target = Number(parts[0]) * 60 + Number(parts[1]);
+    if (!Number.isFinite(target)) return false;
+    const diff = tz.minutes - target;
+    if (diff < 0 || diff >= DUE_WINDOW_MINUTES) return false;
+    /* بصمة اليوم + المعاد: بتمنع التكرار مهما اتشغّل الكرون */
+    const stamp = tz.date + ' ' + reminder.time;
+    if (reminder.lastSent === stamp) return false;
+    reminder.__stamp = stamp;
     return true;
 }
 
@@ -198,8 +220,12 @@ export default {
 
         if (url.pathname === '/sync') {
             const prev = await env.REMINDERS.get(key, 'json');
-            /* حد بسيط للتحديث: مش أكتر من مرة كل 15 ثانية للجهاز الواحد */
-            if (prev && Date.now() - (prev.updated || 0) < 15000) {
+            /* لو المستخدم قفل/شغّل تنبيه، الطلب بيعدي من غير الحد،
+               عشان قفله ميتوهش ويرنّ بعدها */
+            const prevOn = {};
+            for (const r of (prev && prev.reminders) || []) prevOn[r.id] = r.on !== false;
+            const toggled = Array.isArray(body.reminders) && body.reminders.some(r => r && prevOn[r.id] !== undefined && (r.on !== false) !== prevOn[r.id]);
+            if (!toggled && prev && Date.now() - (prev.updated || 0) < 15000) {
                 return json({ error: 'slow-down', retryAfter: 15 }, 429, origin);
             }
             if (body.subscription != null && !validSubscription(body.subscription)) {
@@ -219,17 +245,22 @@ export default {
                     return json({ error: 'bad-reminder-days' }, 400, origin);
                 }
             }
+            const prevSent = {};
+            for (const r of (prev && prev.reminders) || []) prevSent[r.id] = r.lastSent || '';
             const reminders = body.reminders.map(r => ({
                 id: String(r.id || ''),
                 label: String(r.label || '').slice(0, 120),
                 time: String(r.time || ''),
                 days: Array.isArray(r.days) ? r.days.filter(d => d >= 0 && d <= 6) : [],
                 on: r.on !== false,
-                lastSent: String(r.lastSent || '')
+                /* التطبيق مش عارف إحنا بعتنا إيه النهارده، فبنحافظ على البصمة بدل ما نمسحها */
+                lastSent: String(r.lastSent || '') || prevSent[String(r.id || '')] || ''
             }));
+            const tzName = typeof body.tz === 'string' && /^[A-Za-z_]+\/[A-Za-z0-9_+\-\/]+$/.test(body.tz) ? body.tz : '';
             const record = {
                 subscription: body.subscription || (prev && prev.subscription) || null,
                 reminders,
+                tz: tzName || (prev && prev.tz) || '',
                 tzOffset: Number(body.tzOffset) || 0,
                 updated: Date.now()
             };
@@ -250,11 +281,16 @@ export default {
                 await env.REMINDERS.put(key, JSON.stringify(record));
             }
             if (!record || !record.subscription) return json({ error: 'no-subscription' }, 404, origin);
-            const result = await sendPush(env, record.subscription, {
-                title: body.title || 'خليك فاكر',
-                body: body.body || 'دي تجربة — لو وصلت، الإشعارات شغالة.',
-                tag: 'test'
-            });
+            let result;
+            try {
+                result = await sendPush(env, record.subscription, {
+                    title: body.title || 'خليك فاكر',
+                    body: body.body || 'دي تجربة — لو وصلت، الإشعارات شغالة.',
+                    tag: 'test'
+                });
+            } catch (err) {
+                return json({ error: 'send-failed', detail: String(err && err.message || err).slice(0, 120) }, 502, origin);
+            }
             const okPush = result.status >= 200 && result.status < 300;
             /* الاشتراك الميت بنشيله، عشان التطبيق يعمل واحد جديد في المزامنة الجاية */
             if (result.status === 404 || result.status === 410 || result.status === 400 || result.status === 403) {
@@ -284,18 +320,24 @@ export default {
                         continue;
                     }
                     if (!record.subscription) continue;
-                    const tz = nowInTz(record.tzOffset);
+                    const tz = localNow(record.tz, record.tzOffset);
                     let changed = false;
                     for (const reminder of record.reminders || []) {
                         if (!dueNow(reminder, tz)) continue;
                         checked++;
-                        const result = await sendPush(env, record.subscription, {
-                            title: reminder.label,
-                            body: 'معاد التنبيه دلوقتي.',
-                            tag: reminder.id
-                        });
+                        let result;
+                        try {
+                            result = await sendPush(env, record.subscription, {
+                                title: reminder.label,
+                                body: 'معاد التنبيه دلوقتي.',
+                                tag: reminder.id
+                            });
+                        } catch (err) {
+                            /* أي خطأ في جهاز واحد مينفعش يوقف باقي الأجهزة */
+                            result = { status: 0, error: String(err && err.message || err).slice(0, 120) };
+                        }
                         if (result.status >= 200 && result.status < 300) {
-                            reminder.lastSent = tz.stamp;
+                            reminder.lastSent = reminder.__stamp || (tz.date + ' ' + reminder.time);
                             changed = true;
                             sent++;
                         } else if (result.status === 404 || result.status === 410 || result.status === 400 || result.status === 403) {

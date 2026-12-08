@@ -353,6 +353,15 @@
 
     /* التنبيه الجاي بيتحسب من جديد كل نص دقيقة، وكمان لما التطبيق يرجع للمقدمة */
     setInterval(function () { if (!document.hidden) render(); }, 30000);
+
+    /* العنوان الكبير بيصغر مع السكرول زي شريط التنقل في iOS */
+    var topBar = document.querySelector('.top');
+    function onScroll() {
+        if (!topBar) return;
+        topBar.classList.toggle('is-scrolled', window.scrollY > 12);
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
     document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
 
     if ('serviceWorker' in navigator) {

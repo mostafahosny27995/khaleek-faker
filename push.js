@@ -93,7 +93,8 @@
             reminders: (reminders || []).map(function (r) {
                 return { id: String(r.id || ''), label: String(r.label || ''), time: String(r.time || ''), days: r.days, on: r.on !== false };
             }),
-            tzOffset: -new Date().getTimezoneOffset()
+            tzOffset: -new Date().getTimezoneOffset(),
+            tz: (function () { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } })()
         };
         for (var k in (extra || {})) body[k] = extra[k];
         return body;
