@@ -133,9 +133,10 @@
         return sync(reminders).then(function () {
             return post('/test-push', payload(reminders, {}));
         }).then(function (res) {
-            if (res.ok) { setState('ok'); return { ok: true, data: res.data }; }
-            setState('error', 'الإشعار التجريبي مرجعش (' + res.status + ').');
-            return { ok: false, reason: 'status-' + res.status, data: res.data };
+            var sent = res.ok && res.data && res.data.ok !== false;
+            if (sent) { setState('ok'); return { ok: true, data: res.data }; }
+            setState('error', 'الإشعار التجريبي مرجعش (' + ((res.data && res.data.status) || res.status) + ').');
+            return { ok: false, reason: 'status-' + ((res.data && res.data.status) || res.status), data: res.data };
         }).catch(function (err) {
             setState('offline', 'مش قادر أوصل للسيرفر دلوقتي.');
             return { ok: false, reason: (err && err.message) || 'network' };

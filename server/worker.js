@@ -224,7 +224,14 @@ export default {
                 body: body.body || 'دي تجربة — لو وصلت، الإشعارات شغالة.',
                 tag: 'test'
             });
-            return json({ ok: result.status >= 200 && result.status < 300, status: result.status }, 200, origin);
+            const okPush = result.status >= 200 && result.status < 300;
+            /* الاشتراك الميت بنشيله، عشان التطبيق يعمل واحد جديد في المزامنة الجاية */
+            if (result.status === 404 || result.status === 410) {
+                record.subscription = null;
+                record.updated = Date.now();
+                await env.REMINDERS.put(key, JSON.stringify(record));
+            }
+            return json({ ok: okPush, status: result.status }, okPush ? 200 : 502, origin);
         }
 
         return json({ error: 'not-found' }, 404, origin);
