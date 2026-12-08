@@ -327,11 +327,20 @@
         }
     }
 
+    /* مزامنة عند الفتح: أي تنبيه اتضاف قبل ما الإشعارات تتظبط لازم يوصل للسيرفر */
+    function syncOnLoad() {
+        if (!window.KF_PUSH) return;
+        if (!window.KF_PUSH.supported || !window.KF_PUSH.supported()) return;
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+        setTimeout(function () { window.KF_PUSH.sync(store.reminders); }, 1500);
+    }
+
     load();
     render();
     bindSheet();
     bindInstallChip();
     bindPush();
+    syncOnLoad();
 
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
