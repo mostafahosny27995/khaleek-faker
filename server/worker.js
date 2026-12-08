@@ -270,8 +270,14 @@ export default {
                 }
                 cursor = page.list_complete ? null : page.cursor;
             } while (cursor);
-            /* أثر لكل تشغيل، عشان نقدر نتأكد إن الكرون بيشتغل فعلًا */
-            try { await env.REMINDERS.put('meta:lastCron', JSON.stringify({ at: Date.now(), sent, checked })); } catch (e) { }
+            /* أثر للتشغيل، بس كل 10 دقايق على الأكثر: كل دقيقة معناها 1440 كتابة في اليوم،
+               والحد المجاني 1000 كتابة، فده كان هيوقف الحفظ نفسه. */
+            try {
+                const last = await env.REMINDERS.get('meta:lastCron', 'json');
+                if (!last || Date.now() - (last.at || 0) > 10 * 60000) {
+                    await env.REMINDERS.put('meta:lastCron', JSON.stringify({ at: Date.now(), sent, checked }));
+                }
+            } catch (e) { }
             console.log('cron done', JSON.stringify({ sent, checked }));
         })());
     }
