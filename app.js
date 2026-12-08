@@ -342,6 +342,10 @@
     bindPush();
     syncOnLoad();
 
+    /* التنبيه الجاي بيتحسب من جديد كل نص دقيقة، وكمان لما التطبيق يرجع للمقدمة */
+    setInterval(function () { if (!document.hidden) render(); }, 30000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
+
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
             navigator.serviceWorker.register('./sw.js').catch(function () { });
