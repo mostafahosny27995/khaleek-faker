@@ -47,9 +47,25 @@
         return Notification.permission;
     }
 
+    function sameBytes(a, b) {
+        if (!a || !b || a.length !== b.length) return false;
+        for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+        return true;
+    }
+
     function subscribe() {
         return navigator.serviceWorker.ready.then(function (reg) {
             return reg.pushManager.getSubscription().then(function (sub) {
+                /* لو الاشتراك القديم اتعمل بمفتاح تاني، بنلغيه ونعمل واحد جديد */
+                if (sub) {
+                    var used = sub.options && sub.options.applicationServerKey;
+                    if (used && !sameBytes(new Uint8Array(used), keyBytes(VAPID))) {
+                        return sub.unsubscribe().then(function () { return null; });
+                    }
+                    return sub;
+                }
+                return null;
+            }).then(function (sub) {
                 if (sub) return sub;
                 return reg.pushManager.subscribe({
                     userVisibleOnly: true,
