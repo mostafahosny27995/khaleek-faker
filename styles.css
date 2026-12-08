@@ -306,7 +306,7 @@ html[dir="ltr"] .switch[aria-checked="true"]::after { transform: translateX(18px
     font-weight: 700;
     cursor: pointer;
 }
-.day.is-on { background: var(--ink); border-color: var(--ink); color: #F7F3E9; }
+.day.is-on { background: var(--violet); border-color: var(--violet); color: #FFFFFF; box-shadow: 0 6px 14px rgba(124,107,196,.28); }
 
 .readback {
     margin: 0 0 14px;
@@ -335,6 +335,7 @@ html[dir="ltr"] .switch[aria-checked="true"]::after { transform: translateX(18px
     padding: 11px 13px;
 }
 .sheet-actions { display: flex; flex-direction: column; gap: 8px; }
+.sheet { padding-bottom: 34px; }
 .btn-primary {
     height: 52px;
     border: 0;
