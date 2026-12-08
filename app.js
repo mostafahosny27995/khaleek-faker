@@ -83,6 +83,8 @@
 
     function relativeLabel(date) {
         var diff = Math.max(0, date.getTime() - Date.now());
+        var sameDay = date.toDateString() === new Date().toDateString();
+        if (!sameDay && diff < 36 * 3600000) return 'بكرة';
         var mins = Math.round(diff / 60000);
         if (mins < 60) return 'بعد ' + mins + (mins === 1 ? ' دقيقة' : ' دقايق');
         var hours = Math.round(mins / 60);
