@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>خليك فاكر</title>
+<meta name="theme-color" content="#F6F1E7">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<link rel="stylesheet" href="./fonts.css">
+<link rel="stylesheet" href="./styles.css">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="خليك فاكر">
+</head>
+<body>
+<div class="app">
+    <header class="top">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="34" height="34">
+                    <circle cx="16" cy="16" r="15" fill="#7C6BC4"/>
+                    <path d="M16 8.5v8l5 3" fill="none" stroke="#FFE3D3" stroke-width="2.1" stroke-linecap="round"/>
+                    <circle cx="16" cy="16" r="1.8" fill="#FFE3D3"/>
+                </svg>
+            </span>
+            <span class="brand-name">خليك فاكر</span>
+        </div>
+        <button id="installChip" class="chip-btn" type="button" hidden>ثبّت التطبيق</button>
+    </header>
+
+    <section class="hero" id="heroCard">
+        <p class="hero-eyebrow">التنبيه الجاي</p>
+        <p class="hero-title" id="heroTitle">مفيش تنبيهات لسه</p>
+        <p class="hero-meta" id="heroMeta">ضيف أول تنبيه وهنفكّرك في معاده.</p>
+        <div class="hero-glow" aria-hidden="true"></div>
+    </section>
+
+    <section class="list-head">
+        <h2>التنبيهات</h2>
+        <span class="count" id="reminderCount">0</span>
+    </section>
+
+    <ul class="list" id="reminderList"></ul>
+
+    <div class="empty" id="emptyState">
+        <svg viewBox="0 0 120 90" width="150" height="112" aria-hidden="true">
+            <rect x="24" y="18" width="72" height="56" rx="16" fill="#FFFFFF" stroke="#E6DCEF" stroke-width="1.6"/>
+            <path d="M60 32v18" stroke="#7C6BC4" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="60" cy="58" r="2.6" fill="#7C6BC4"/>
+            <circle cx="60" cy="18" r="5" fill="#F2A07B"/>
+        </svg>
+        <p>لسه مفيش تنبيهات.<br>ضيف واحد، وهنفكّرك في معاده.</p>
+    </div>
+</div>
+
+<button class="fab" id="addBtn" type="button">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <span>ضيف تنبيه</span>
+</button>
+
+<div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+<section class="sheet" id="sheet" hidden aria-modal="true" role="dialog" aria-label="تنبيه جديد">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <h2 class="sheet-title" id="sheetTitle">تنبيه جديد</h2>
+
+    <label class="field">
+        <span>فاكر إيه؟</span>
+        <input id="labelInput" type="text" placeholder="مثلاً: أشرب مية" autocomplete="off">
+    </label>
+
+    <div class="field-row">
+        <label class="field">
+            <span>الساعة</span>
+            <input id="timeInput" type="time" value="09:00">
+        </label>
+        <div class="field">
+            <span>التكرار</span>
+            <div class="repeat-summary" id="repeatShort">كل يوم</div>
+        </div>
+    </div>
+
+    <div class="days" id="daysRow" role="group" aria-label="أيام التكرار">
+        <button type="button" class="day is-on" data-day="daily">كل يوم</button>
+        <button type="button" class="day" data-day="0">حد</button>
+        <button type="button" class="day" data-day="1">اتنين</button>
+        <button type="button" class="day" data-day="2">تلات</button>
+        <button type="button" class="day" data-day="3">أربع</button>
+        <button type="button" class="day" data-day="4">خميس</button>
+        <button type="button" class="day" data-day="5">جمعة</button>
+        <button type="button" class="day" data-day="6">سبت</button>
+    </div>
+
+    <p class="readback" id="repeatSummary">هفكّرك كل يوم الساعة 9:00 صباحًا</p>
+
+    <p class="sheet-note" id="permNote" hidden>عشان التنبيه يوصلك والتطبيق مقفول، لازم يكون التطبيق على الشاشة الرئيسية وتوافق على الإشعارات.</p>
+
+    <div class="sheet-actions">
+        <button class="btn-primary" id="saveBtn" type="button">احفظ التنبيه</button>
+        <button class="btn-quiet" id="cancelBtn" type="button">إلغاء</button>
+    </div>
+
+    <div class="push-row">
+        <p class="push-state" id="pushState">الإشعارات: لسه متظبطة</p>
+        <button class="push-test" id="testPushBtn" type="button">جرّب إشعار</button>
+    </div>
+</section>
+
+<script src="./push.js" defer></script>
+<script src="./app.js" defer></script>
+</body>
+</html>

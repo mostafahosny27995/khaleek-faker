@@ -1,0 +1,150 @@
+/* الإشعارات الحقيقية: سر الجهاز + الاشتراك + المزامنة مع الـ Worker */
+(function () {
+    var WORKER = 'https://khaleek-faker.masareef-hosny.workers.dev';
+    var VAPID = 'BKxP5tnosb4Dq16Jnx2R8Zo_BNFF1sXW1cYtQAbq3DVvxyMzCGMnzirU7HGaVNVzeEgBpIbjihplZIT6FMfEZqg';
+    var DEV_KEY = 'khaleek.device.v1';
+    var state = { state: 'idle', detail: '' };
+    var pending = null;
+
+    function b64url(bytes) {
+        var s = '';
+        for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+        return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function deviceSecret() {
+        var v = null;
+        try { v = localStorage.getItem(DEV_KEY); } catch (e) { }
+        if (v && /^[A-Za-z0-9_-]{43,64}$/.test(v)) return v;
+        var bytes = new Uint8Array(32);
+        crypto.getRandomValues(bytes);
+        v = b64url(bytes);
+        try { localStorage.setItem(DEV_KEY, v); } catch (e) { }
+        return v;
+    }
+
+    function keyBytes(base64) {
+        var pad = '='.repeat((4 - base64.length % 4) % 4);
+        var raw = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+        var out = new Uint8Array(raw.length);
+        for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+        return out;
+    }
+
+    function supported() {
+        return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    }
+
+    function setState(next, detail) {
+        state = { state: next, detail: detail || '' };
+        try {
+            window.dispatchEvent(new CustomEvent('kf-push-state', { detail: state }));
+        } catch (e) { }
+    }
+
+    function permission() {
+        if (!supported()) return 'unsupported';
+        return Notification.permission;
+    }
+
+    function subscribe() {
+        return navigator.serviceWorker.ready.then(function (reg) {
+            return reg.pushManager.getSubscription().then(function (sub) {
+                if (sub) return sub;
+                return reg.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: keyBytes(VAPID)
+                });
+            });
+        });
+    }
+
+    function post(path, payload) {
+        return fetch(WORKER + path, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+            });
+        });
+    }
+
+    function payload(reminders, extra) {
+        var body = {
+            device: deviceSecret(),
+            reminders: (reminders || []).map(function (r) {
+                return { id: String(r.id || ''), label: String(r.label || ''), time: String(r.time || ''), days: r.days, on: r.on !== false };
+            }),
+            tzOffset: -new Date().getTimezoneOffset()
+        };
+        for (var k in (extra || {})) body[k] = extra[k];
+        return body;
+    }
+
+    /* مزامنة: بتشترك لو لسه، وتبعت التنبيهات كلها للـ Worker */
+    function sync(reminders) {
+        if (pending) { clearTimeout(pending); pending = null; }
+        if (!supported()) { setState('unsupported', 'المتصفح ده مش بيدعم الإشعارات.'); return Promise.resolve(state); }
+        if (Notification.permission === 'denied') { setState('denied', 'الإشعارات مرفوضة من إعدادات المتصفح.'); return Promise.resolve(state); }
+        setState('working');
+        return subscribe().then(function (sub) {
+            return post('/sync', payload(reminders, { subscription: sub.toJSON() }));
+        }).then(function (res) {
+            if (res.ok) { setState('ok'); return state; }
+            if (res.status === 429) {
+                setState('ok');
+                pending = setTimeout(function () { sync(reminders); }, 16000);
+                return state;
+            }
+            setState('error', 'السيرفر رفض الطلب (' + res.status + ').');
+            return state;
+        }).catch(function (err) {
+            var msg = (err && err.message) || '';
+            if (/denied|NotAllowed/i.test(msg)) setState('denied', 'الإشعارات مرفوضة من إعدادات المتصفح.');
+            else if (/unsupported|not supported/i.test(msg)) setState('unsupported', 'المتصفح ده مش بيدعم الإشعارات.');
+            else setState('offline', 'مش قادر أوصل للسيرفر دلوقتي.');
+            return state;
+        });
+    }
+
+    /* إشعار تجريبي: بيتبعت من السيرفر لنفس الجهاز */
+    function test(reminders) {
+        if (!supported()) return Promise.resolve({ ok: false, reason: 'unsupported' });
+        setState('working');
+        /* لازم نسجّل الجهاز عند السيرفر الأول، بعدين نطلب الإشعار التجريبي */
+        return sync(reminders).then(function () {
+            return post('/test-push', payload(reminders, {}));
+        }).then(function (res) {
+            if (res.ok) { setState('ok'); return { ok: true, data: res.data }; }
+            setState('error', 'الإشعار التجريبي مرجعش (' + res.status + ').');
+            return { ok: false, reason: 'status-' + res.status, data: res.data };
+        }).catch(function (err) {
+            setState('offline', 'مش قادر أوصل للسيرفر دلوقتي.');
+            return { ok: false, reason: (err && err.message) || 'network' };
+        });
+    }
+
+    function askPermission() {
+        if (!supported()) return Promise.resolve('unsupported');
+        if (Notification.permission !== 'default') return Promise.resolve(Notification.permission);
+        return Notification.requestPermission();
+    }
+
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('./sw.js').catch(function () { });
+        });
+    }
+
+    window.KF_PUSH = {
+        sync: sync,
+        test: test,
+        askPermission: askPermission,
+        permission: permission,
+        supported: supported,
+        state: function () { return state; },
+        worker: WORKER
+    };
+})();
