@@ -296,6 +296,9 @@
             } else if (next === 'denied') {
                 note.textContent = 'الإشعارات مقفولة للتطبيق ده. افتح الإعدادات ← الإشعارات ← خليك فاكر واسمح بها، وبعدين اقفل التطبيق وافتحه تاني.';
                 note.classList.add('is-bad');
+            } else if (next === 'rejected') {
+                note.textContent = 'خدمة الإشعارات رفضت الاشتراك ده. دوس «جرّب إشعار» تاني وهيتعمل اشتراك جديد.';
+                note.classList.add('is-bad');
             } else if (next === 'dismissed') {
                 note.textContent = 'مسألتش على الإذن. دوس «جرّب إشعار» ووافق على الإشعارات.';
                 note.classList.add('is-bad');

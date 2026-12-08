@@ -226,7 +226,7 @@ export default {
             });
             const okPush = result.status >= 200 && result.status < 300;
             /* الاشتراك الميت بنشيله، عشان التطبيق يعمل واحد جديد في المزامنة الجاية */
-            if (result.status === 404 || result.status === 410) {
+            if (result.status === 404 || result.status === 410 || result.status === 400 || result.status === 403) {
                 record.subscription = null;
                 record.updated = Date.now();
                 await env.REMINDERS.put(key, JSON.stringify(record));
@@ -260,7 +260,7 @@ export default {
                             reminder.lastSent = tz.stamp;
                             changed = true;
                             sent++;
-                        } else if (result.status === 404 || result.status === 410) {
+                        } else if (result.status === 404 || result.status === 410 || result.status === 400 || result.status === 403) {
                             record.subscription = null;
                             changed = true;
                             break;

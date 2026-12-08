@@ -126,8 +126,10 @@
     }
 
     /* إشعار تجريبي: بيتبعت من السيرفر لنفس الجهاز */
-    function test(reminders) {
-        if (!supported()) return Promise.resolve({ ok: false, reason: 'unsupported' });
+    /* إشعار تجريبي. لو خدمة الإشعارات رفضت الاشتراك (400/403)،
+       بنعمل اشتراك جديد بالمفتاح الحالي ونحاول مرة واحدة بس. */
+    function test(reminders, retried) {
+        if (!supported()) { setState('unsupported'); return Promise.resolve({ ok: false, reason: 'unsupported' }); }
         setState('working');
         if (Notification.permission === 'default') {
             return askPermission().then(function (res) {
@@ -135,21 +137,44 @@
                     setState(res === 'denied' ? 'denied' : 'dismissed');
                     return { ok: false, reason: 'permission-' + res };
                 }
-                return test(reminders);
+                return test(reminders, retried);
             });
         }
         if (Notification.permission === 'denied') { setState('denied'); return Promise.resolve({ ok: false, reason: 'permission-denied' }); }
-        /* لازم نسجّل الجهاز عند السيرفر الأول، بعدين نطلب الإشعار التجريبي */
+
         return sync(reminders).then(function () {
             return post('/test-push', payload(reminders, {}));
         }).then(function (res) {
             var sent = res.ok && res.data && res.data.ok !== false;
             if (sent) { setState('ok'); return { ok: true, data: res.data }; }
-            setState('error', 'الإشعار التجريبي مرجعش (' + ((res.data && res.data.status) || res.status) + ').');
-            return { ok: false, reason: 'status-' + ((res.data && res.data.status) || res.status), data: res.data };
+
+            var code = (res.data && res.data.status) || res.status;
+            if ((code === 400 || code === 403) && !retried) {
+                setState('working', 'بيعيد تسجيل الإشعارات…');
+                return resubscribe().then(function () {
+                    return sync(reminders);
+                }).then(function () {
+                    return test(reminders, true);
+                });
+            }
+            if (code === 400 || code === 403) { setState('rejected'); return { ok: false, reason: 'rejected', data: res.data }; }
+            if (code === 502) { setState('error', 'السيرفر حاول يبعت والإشعار اترفض.'); return { ok: false, reason: 'server-refused', data: res.data }; }
+            setState('error', 'السيرفر رفض الطلب (' + code + ').');
+            return { ok: false, reason: 'status-' + code, data: res.data };
         }).catch(function (err) {
             setState('offline', 'مش قادر أوصل للسيرفر دلوقتي.');
             return { ok: false, reason: (err && err.message) || 'network' };
+        });
+    }
+
+    /* اشتراك جديد من الأول: بنلغي القديم وبنشترك بالمفتاح الحالي */
+    function resubscribe() {
+        return navigator.serviceWorker.ready.then(function (reg) {
+            return reg.pushManager.getSubscription().then(function (sub) {
+                return sub ? sub.unsubscribe().catch(function () { }) : null;
+            }).then(function () {
+                return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID) });
+            });
         });
     }
 
@@ -161,7 +186,7 @@
 
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-            navigator.serviceWorker.register('./sw.js').catch(function () { });
+            navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { if (reg && reg.update) reg.update().catch(function () { }); }).catch(function () { });
         });
     }
 
