@@ -129,6 +129,16 @@
     function test(reminders) {
         if (!supported()) return Promise.resolve({ ok: false, reason: 'unsupported' });
         setState('working');
+        if (Notification.permission === 'default') {
+            return askPermission().then(function (res) {
+                if (res !== 'granted') {
+                    setState(res === 'denied' ? 'denied' : 'dismissed');
+                    return { ok: false, reason: 'permission-' + res };
+                }
+                return test(reminders);
+            });
+        }
+        if (Notification.permission === 'denied') { setState('denied'); return Promise.resolve({ ok: false, reason: 'permission-denied' }); }
         /* لازم نسجّل الجهاز عند السيرفر الأول، بعدين نطلب الإشعار التجريبي */
         return sync(reminders).then(function () {
             return post('/test-push', payload(reminders, {}));
@@ -155,8 +165,21 @@
         });
     }
 
+    /* من نفس دوسة المستخدم: نطلب الإذن، وبعدها نشترك ونزامن فورًا */
+    function requestAndSync(reminders) {
+        if (!supported()) { setState('unsupported'); return Promise.resolve(state); }
+        if (Notification.permission === 'granted') return sync(reminders);
+        if (Notification.permission === 'denied') { setState('denied'); return Promise.resolve(state); }
+        return askPermission().then(function (res) {
+            if (res === 'granted') return sync(reminders);
+            setState(res === 'denied' ? 'denied' : 'dismissed');
+            return state;
+        });
+    }
+
     window.KF_PUSH = {
         sync: sync,
+        requestAndSync: requestAndSync,
         test: test,
         askPermission: askPermission,
         permission: permission,

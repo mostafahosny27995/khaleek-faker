@@ -240,10 +240,11 @@
                 store.reminders.push({ id: uid(), label: label, time: time, days: picked.days.slice(), on: true });
             }
             save();
-            askPermissionOnce();
             closeSheet();
             render();
-            if (window.KF_PUSH) window.KF_PUSH.sync(store.reminders);
+            /* الإذن والاشتراك والمزامنة في نفس الدوسة */
+            if (window.KF_PUSH) window.KF_PUSH.requestAndSync(store.reminders);
+            else askPermissionOnce();
         });
     }
 
@@ -291,7 +292,10 @@
             } else if (next === 'working') {
                 note.textContent = 'بيظبط الإشعارات…';
             } else if (next === 'denied') {
-                note.textContent = 'الإشعارات مرفوضة من إعدادات المتصفح. اسمح بيها وبعدين جرّب تاني.';
+                note.textContent = 'الإشعارات مقفولة للتطبيق ده. افتح الإعدادات ← الإشعارات ← خليك فاكر واسمح بها، وبعدين اقفل التطبيق وافتحه تاني.';
+                note.classList.add('is-bad');
+            } else if (next === 'dismissed') {
+                note.textContent = 'مسألتش على الإذن. دوس «جرّب إشعار» ووافق على الإشعارات.';
                 note.classList.add('is-bad');
             } else if (next === 'unsupported') {
                 note.textContent = 'المتصفح ده مش بيدعم الإشعارات. على الآيفون لازم تثبّت التطبيق على الشاشة الرئيسية الأول.';
