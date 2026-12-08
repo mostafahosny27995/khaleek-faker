@@ -527,3 +527,25 @@ body {
 }
 
 
+
+/* الساعة: الوجه بالعربي، والمُدخل الأصلي تحته عشان منتسرقش منه منتقي الوقت */
+.time-wrap { position: relative; display: block; }
+.time-face {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-height: 48px; padding: 12px 14px; border-radius: 12px;
+    background: var(--group-bg); border: 0.5px solid var(--hairline);
+    font-size: 17px; font-weight: 500; color: var(--ink);
+}
+.time-text { display: inline-block; }
+.time-face bdi { unicode-bidi: isolate; }
+.time-face::after {
+    content: ''; width: 18px; height: 18px; border: 1.6px solid var(--ink-2); border-radius: 50%;
+    background:
+        linear-gradient(var(--ink-2), var(--ink-2)) center 6px/1.6px 5px no-repeat,
+        linear-gradient(var(--ink-2), var(--ink-2)) 10px center/4px 1.6px no-repeat;
+}
+.time-native {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    opacity: 0; border: none; background: transparent;
+    -webkit-appearance: none; appearance: none;
+}

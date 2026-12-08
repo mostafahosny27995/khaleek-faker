@@ -64,6 +64,24 @@
         return bare ? joined : 'يوم ' + joined;
     }
 
+    /* «6:30 م» — الأرقام في bdi عشان تترتب شمال-يمين وتبقى مقروءة */
+    function timeFace(hhmm) {
+        var parts = String(hhmm || '09:00').split(':');
+        var h = Number(parts[0]) % 24, m = Number(parts[1]) || 0;
+        var suffix = h < 12 ? 'ص' : 'م';
+        var h12 = h % 12; if (h12 === 0) h12 = 12;
+        return h12 + ':' + (m < 10 ? '0' + m : m) + ' ' + suffix;
+    }
+
+    function paintTimeFace() {
+        var face = $('timeFace');
+        if (!face) return;
+        var raw = $('timeInput').value || picked.time;
+        var text = timeFace(raw);
+        var cut = text.lastIndexOf(' ');
+        face.innerHTML = '<span class="time-text"><bdi dir="ltr">' + text.slice(0, cut) + '</bdi>' + text.slice(cut) + '</span>';
+    }
+
     function sentence(days, time) {
         return 'هفكّرك ' + daysLabel(days, true) + ' الساعة ' + timeLabel(time);
     }
@@ -189,6 +207,7 @@
         $('sheetTitle').textContent = reminder ? 'تعديل التنبيه' : 'تنبيه جديد';
         $('labelInput').value = reminder ? reminder.label : '';
         $('timeInput').value = picked.time;
+        paintTimeFace();
         $('saveBtn').textContent = reminder ? 'احفظ التعديل' : 'احفظ التنبيه';
         $('permNote').hidden = !(window.Notification && Notification.permission === 'default' && !reminder);
         if (window.KF_VOICE) window.KF_VOICE.reset();
@@ -211,8 +230,10 @@
 
         $('timeInput').addEventListener('input', function () {
             picked.time = this.value || '09:00';
+            paintTimeFace();
             paintDays();
         });
+        $('timeInput').addEventListener('change', paintTimeFace);
 
         var buttons = document.querySelectorAll('.day');
         for (var i = 0; i < buttons.length; i++) {
@@ -275,7 +296,7 @@
     function applyVoice(parsed) {
         if (!parsed) return;
         if (parsed.label) $('labelInput').value = parsed.label.slice(0, 120);
-        if (parsed.time) { $('timeInput').value = parsed.time; picked.time = parsed.time; }
+        if (parsed.time) { $('timeInput').value = parsed.time; picked.time = parsed.time; paintTimeFace(); }
         if (parsed.days) picked.days = parsed.days.slice();
         paintDays();
     }
