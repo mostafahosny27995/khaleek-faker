@@ -1,5 +1,5 @@
 /* خليك فاكر — service worker: كاش بسيط + استقبال الإشعارات */
-var CACHE = 'khaleek-v3';
+var CACHE = 'khaleek-v4';
 
 self.addEventListener('install', function (event) {
     self.skipWaiting();

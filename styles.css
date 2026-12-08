@@ -2,6 +2,8 @@
 :root {
     --accent: #7C6BC4;
     --accent-deep: #6A5AB0;
+    --accent-fill: #6656AD;
+    --on-accent: #FFFFFF;
     --peach: #F2A07B;
     --mint: #8FC3A9;
 
@@ -15,6 +17,9 @@
     --fill: rgba(120, 112, 140, 0.10);
     --danger: #C2503A;
     --ok: #2F7A52;
+
+    --hero-a: #6656AD;
+    --hero-b: #5B4C9E;
 
     --radius-group: 14px;
     --radius-card: 18px;
@@ -35,6 +40,10 @@
         --fill: rgba(140, 132, 165, 0.20);
         --accent: #9C8BE0;
         --accent-deep: #B3A4F0;
+        --accent-fill: #9C8BE0;
+        --on-accent: #17161D;
+        --hero-a: #5B4C9E;
+        --hero-b: #4A3E85;
         --ok: #6BC79A;
         --danger: #F08A72;
     }
@@ -123,7 +132,7 @@ body {
     margin: 6px 16px 0;
     padding: 18px 18px 16px;
     border-radius: var(--radius-card);
-    background: linear-gradient(160deg, var(--accent) 0%, var(--accent-deep) 100%);
+    background: linear-gradient(160deg, var(--hero-a) 0%, var(--hero-b) 100%);
     color: #fff;
     box-shadow: 0 1px 0 rgba(255,255,255,.14) inset;
 }
@@ -143,7 +152,7 @@ body {
     font-size: 13px;
     font-weight: 600;
     letter-spacing: 0;
-    color: rgba(255,255,255,.82);
+    color: #E9E4FA;
 }
 
 .hero-title {
@@ -161,7 +170,7 @@ body {
 .hero-meta {
     margin: 0;
     font-size: 15px;
-    color: rgba(255,255,255,.86);
+    color: #EFEBFF;
 }
 
 /* ---------- عنوان القسم ---------- */
@@ -256,7 +265,7 @@ body {
     transition: transform .2s cubic-bezier(.2,.8,.2,1);
 }
 
-.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"] { background: var(--accent-fill); }
 .switch[aria-checked="true"]::after { transform: translateX(-20px); }
 
 /* ---------- حالة فاضية ---------- */
@@ -285,8 +294,8 @@ body {
     gap: 8px;
     border: none;
     border-radius: 100px;
-    background: var(--accent);
-    color: #fff;
+    background: var(--accent-fill);
+    color: var(--on-accent);
     font-family: inherit;
     font-size: 17px;
     font-weight: 600;
@@ -411,11 +420,16 @@ body {
 .heard-note { margin: 8px 4px 0; font-size: 13px; line-height: 1.5; color: var(--danger); }
 
 /* ---------- الأيام ---------- */
-.days { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 16px; }
+.days {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin: 14px 0 16px;
+}
 
 .day {
-    flex: 1 0 auto;
-    min-width: 62px;
+    width: 100%;
+    min-width: 0;
     min-height: 44px;
     padding: 0 14px;
     border-radius: 100px;
@@ -428,7 +442,7 @@ body {
     transition: background .15s ease, color .15s ease, border-color .15s ease;
 }
 
-.day.is-on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.day.is-on { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
 
 /* ---------- قراءة الجملة ---------- */
 .readback {
@@ -458,8 +472,8 @@ body {
     height: 52px;
     border: none;
     border-radius: 14px;
-    background: var(--accent);
-    color: #fff;
+    background: var(--accent-fill);
+    color: var(--on-accent);
     font-family: inherit;
     font-size: 17px;
     font-weight: 600;
@@ -511,3 +525,5 @@ body {
 @media (prefers-reduced-motion: reduce) {
     * { animation-duration: .001s !important; transition-duration: .001s !important; }
 }
+
+
